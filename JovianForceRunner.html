@@ -1,0 +1,682 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Jovian Force Runner</title>
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link href="https://fonts.googleapis.com/css2?family=Orbitron:wght@400;700;900&display=swap" rel="stylesheet">
+    
+    <!-- MediaPipe CDNs -->
+    <script src="https://cdn.jsdelivr.net/npm/@mediapipe/hands/hands.js" crossorigin="anonymous"></script>
+    <script src="https://cdn.jsdelivr.net/npm/@mediapipe/drawing_utils/drawing_utils.js" crossorigin="anonymous"></script>
+    <script src="https://cdn.jsdelivr.net/npm/@mediapipe/camera_utils/camera_utils.js" crossorigin="anonymous"></script>
+
+    <style>
+        :root {
+            --bg-color: #0a0a0f;
+            --cyan: #00f5ff;
+            --violet: #8b00ff;
+            --white: #ffffff;
+            --red: #ff0055;
+        }
+
+        * {
+            margin: 0;
+            padding: 0;
+            box-sizing: border-box;
+            user-select: none;
+        }
+
+        body {
+            background-color: var(--bg-color);
+            color: var(--white);
+            font-family: 'Orbitron', sans-serif;
+            overflow: hidden;
+            display: flex;
+            flex-direction: column;
+            height: 100vh;
+        }
+
+        #game-container {
+            flex: 1;
+            position: relative;
+            background: linear-gradient(180deg, #0a0a0f 0%, #150a25 100%);
+            overflow: hidden;
+            border-bottom: 2px solid var(--cyan);
+            box-shadow: 0 0 20px rgba(0, 245, 255, 0.2);
+        }
+
+        #webcam-container {
+            height: 40vh;
+            position: relative;
+            background: #000;
+            display: flex;
+            justify-content: center;
+            align-items: center;
+        }
+
+        canvas {
+            display: block;
+        }
+
+        #game-canvas {
+            width: 100%;
+            height: 100%;
+        }
+
+        #webcam-canvas {
+            height: 100%;
+            width: auto;
+            transform: scaleX(-1); /* Mirror effect */
+        }
+
+        /* UI Overlays */
+        .overlay {
+            position: absolute;
+            top: 0;
+            left: 0;
+            width: 100%;
+            height: 100%;
+            display: flex;
+            flex-direction: column;
+            justify-content: center;
+            align-items: center;
+            background: rgba(10, 10, 15, 0.8);
+            z-index: 10;
+            backdrop-filter: blur(5px);
+            transition: opacity 0.5s ease;
+        }
+
+        .hidden {
+            display: none !important;
+            opacity: 0;
+        }
+
+        h1 {
+            font-size: 4rem;
+            font-weight: 900;
+            margin-bottom: 1rem;
+            text-transform: uppercase;
+            letter-spacing: 10px;
+            color: var(--white);
+            text-shadow: 0 0 10px var(--cyan), 0 0 20px var(--cyan);
+        }
+
+        .btn {
+            padding: 1rem 3rem;
+            font-family: 'Orbitron', sans-serif;
+            font-size: 1.5rem;
+            background: transparent;
+            color: var(--white);
+            border: 2px solid var(--cyan);
+            cursor: pointer;
+            transition: all 0.3s ease;
+            text-transform: uppercase;
+            letter-spacing: 5px;
+            box-shadow: 0 0 10px rgba(0, 245, 255, 0.3);
+            margin-top: 2rem;
+        }
+
+        .btn:hover {
+            background: var(--cyan);
+            color: var(--bg-color);
+            box-shadow: 0 0 30px var(--cyan);
+        }
+
+        #hud {
+            position: absolute;
+            top: 0;
+            left: 0;
+            width: 100%;
+            padding: 2rem;
+            display: flex;
+            justify-content: space-between;
+            pointer-events: none;
+            z-index: 5;
+        }
+
+        .logo {
+            font-size: 1.5rem;
+            font-weight: 900;
+            color: var(--cyan);
+            text-shadow: 0 0 10px var(--cyan);
+        }
+
+        .score {
+            font-size: 2rem;
+            font-weight: 700;
+            color: var(--white);
+            text-shadow: 0 0 10px var(--violet);
+        }
+
+        #loading-screen {
+            background: var(--bg-color);
+        }
+
+        .pulse {
+            animation: pulse 2s infinite;
+        }
+
+        @keyframes pulse {
+            0% { opacity: 0.5; }
+            50% { opacity: 1; }
+            100% { opacity: 0.5; }
+        }
+
+        #game-over-screen {
+            background: rgba(255, 0, 85, 0.2);
+            backdrop-filter: blur(10px);
+        }
+
+        #game-over-screen h1 {
+            color: var(--red);
+            text-shadow: 0 0 10px var(--red), 0 0 20px var(--red);
+        }
+
+        .final-score {
+            font-size: 2rem;
+            margin-bottom: 1rem;
+        }
+
+        #webcam-hint {
+            position: absolute;
+            bottom: 2rem;
+            left: 50%;
+            transform: translateX(-50%);
+            background: rgba(0, 0, 0, 0.7);
+            padding: 0.5rem 1rem;
+            border-radius: 20px;
+            font-size: 0.8rem;
+            color: var(--cyan);
+            pointer-events: none;
+        }
+
+        /* Red pulse for death */
+        #death-flash {
+            position: fixed;
+            top: 0;
+            left: 0;
+            width: 100vw;
+            height: 100vh;
+            background: var(--red);
+            opacity: 0;
+            pointer-events: none;
+            z-index: 100;
+        }
+
+        @keyframes flash {
+            0% { opacity: 0.8; }
+            100% { opacity: 0; }
+        }
+    </style>
+</head>
+<body>
+
+    <div id="death-flash"></div>
+
+    <div id="game-container">
+        <div id="hud">
+            <div class="logo">JOVIAN</div>
+            <div class="score" id="score-val">SCORE: 0000</div>
+        </div>
+
+        <!-- Start Screen -->
+        <div id="start-screen" class="overlay">
+            <h1>JOVIAN FORCE</h1>
+            <p class="pulse">SHOW OPEN PALM TO START</p>
+            <button class="btn" onclick="startGame()">MANUAL START</button>
+        </div>
+
+        <!-- Loading Screen -->
+        <div id="loading-screen" class="overlay">
+            <h1>LOADING...</h1>
+            <p>Initializing Neural Uplink</p>
+        </div>
+
+        <!-- Game Over Screen -->
+        <div id="game-over-screen" class="overlay hidden">
+            <h1>MISSION FAILED</h1>
+            <p class="final-score" id="final-score-val">FINAL SCORE: 0000</p>
+            <button class="btn" onclick="resetGame()">REBOOT</button>
+        </div>
+
+        <canvas id="game-canvas"></canvas>
+    </div>
+
+    <div id="webcam-container">
+        <video id="input-video" style="display:none"></video>
+        <canvas id="webcam-canvas"></canvas>
+        <div id="webcam-hint">REAR FIELD SENSOR ACTIVE</div>
+    </div>
+
+    <script>
+        // --- CONSTANTS & CONFIG ---
+        const CONFIG = {
+            gravity: 0.8,
+            jumpForce: -16,
+            groundY: 0.8, // 80% down the game canvas
+            baseSpeed: 5,
+            speedInc: 0.001,
+            obstacleSpawnRate: 0.015,
+            colors: {
+                cyan: '#00f5ff',
+                violet: '#8b00ff',
+                white: '#ffffff',
+                bg: '#0a0a0f',
+                red: '#ff0055'
+            }
+        };
+
+        // --- AUDIO ENGINE ---
+        const AudioEngine = {
+            ctx: null,
+            init() {
+                if (!this.ctx) this.ctx = new (window.AudioContext || window.webkitAudioContext)();
+            },
+            playJump() {
+                this.init();
+                const osc = this.ctx.createOscillator();
+                const gain = this.ctx.createGain();
+                osc.type = 'square';
+                osc.frequency.setValueAtTime(150, this.ctx.currentTime);
+                osc.frequency.exponentialRampToValueAtTime(400, this.ctx.currentTime + 0.1);
+                gain.gain.setValueAtTime(0.1, this.ctx.currentTime);
+                gain.gain.exponentialRampToValueAtTime(0.01, this.ctx.currentTime + 0.2);
+                osc.connect(gain);
+                gain.connect(this.ctx.destination);
+                osc.start();
+                osc.stop(this.ctx.currentTime + 0.2);
+            },
+            playDeath() {
+                this.init();
+                const osc = this.ctx.createOscillator();
+                const gain = this.ctx.createGain();
+                osc.type = 'sawtooth';
+                osc.frequency.setValueAtTime(200, this.ctx.currentTime);
+                osc.frequency.exponentialRampToValueAtTime(50, this.ctx.currentTime + 0.5);
+                gain.gain.setValueAtTime(0.2, this.ctx.currentTime);
+                gain.gain.linearRampToValueAtTime(0, this.ctx.currentTime + 0.5);
+                osc.connect(gain);
+                gain.connect(this.ctx.destination);
+                osc.start();
+                osc.stop(this.ctx.currentTime + 0.5);
+            }
+        };
+
+        // --- GAME CLASSES ---
+
+        class Particle {
+            constructor(x, y, color) {
+                this.x = x;
+                this.y = y;
+                this.vx = (Math.random() - 0.5) * 4;
+                this.vy = (Math.random() - 0.5) * 4;
+                this.life = 1.0;
+                this.color = color;
+                this.size = Math.random() * 3 + 1;
+            }
+            update() {
+                this.x += this.vx;
+                this.y += this.vy;
+                this.life -= 0.02;
+            }
+            draw(ctx) {
+                ctx.globalAlpha = this.life;
+                ctx.fillStyle = this.color;
+                ctx.fillRect(this.x, this.y, this.size, this.size);
+                ctx.globalAlpha = 1;
+            }
+        }
+
+        class Runner {
+            constructor(canvas) {
+                this.canvas = canvas;
+                this.w = 40;
+                this.h = 60;
+                this.x = 100;
+                this.y = 0;
+                this.vy = 0;
+                this.isJumping = false;
+                this.groundY = 0;
+                this.particles = [];
+                this.squish = 1;
+                this.stretch = 1;
+            }
+
+            init() {
+                this.groundY = this.canvas.height * CONFIG.groundY - this.h;
+                this.y = this.groundY;
+            }
+
+            jump() {
+                if (!this.isJumping) {
+                    this.vy = CONFIG.jumpForce;
+                    this.isJumping = true;
+                    this.stretch = 1.3;
+                    this.squish = 0.7;
+                    AudioEngine.playJump();
+                    this.emitParticles(10);
+                }
+            }
+
+            emitParticles(count) {
+                for (let i = 0; i < count; i++) {
+                    this.particles.push(new Particle(this.x + this.w / 2, this.y + this.h, CONFIG.colors.cyan));
+                }
+            }
+
+            update() {
+                // Physics
+                this.vy += CONFIG.gravity;
+                this.y += this.vy;
+
+                if (this.y > this.groundY) {
+                    if (this.isJumping) {
+                        // Landing
+                        this.squish = 1.2;
+                        this.stretch = 0.8;
+                        this.emitParticles(5);
+                    }
+                    this.y = this.groundY;
+                    this.vy = 0;
+                    this.isJumping = false;
+                }
+
+                // Animation lerp
+                this.squish += (1 - this.squish) * 0.1;
+                this.stretch += (1 - this.stretch) * 0.1;
+
+                // Particles
+                this.particles.forEach((p, i) => {
+                    p.update();
+                    if (p.life <= 0) this.particles.splice(i, 1);
+                });
+            }
+
+            draw(ctx) {
+                this.particles.forEach(p => p.draw(ctx));
+
+                ctx.save();
+                ctx.translate(this.x + this.w / 2, this.y + this.h);
+                ctx.scale(this.squish, this.stretch);
+                
+                // Draw Stylized Astronaut
+                ctx.shadowBlur = 15;
+                ctx.shadowColor = CONFIG.colors.cyan;
+                
+                // Suit
+                ctx.fillStyle = CONFIG.colors.white;
+                ctx.beginPath();
+                ctx.roundRect(-this.w / 2, -this.h, this.w, this.h, 10);
+                ctx.fill();
+
+                // Visor
+                ctx.fillStyle = CONFIG.colors.violet;
+                ctx.beginPath();
+                ctx.roundRect(-this.w / 2 + 5, -this.h + 5, this.w - 10, 20, 5);
+                ctx.fill();
+                
+                // Visor Shine
+                ctx.fillStyle = "rgba(255,255,255,0.3)";
+                ctx.fillRect(-this.w / 2 + 10, -this.h + 8, 10, 5);
+
+                ctx.restore();
+            }
+        }
+
+        class Obstacle {
+            constructor(canvas, speed) {
+                this.canvas = canvas;
+                this.w = 30 + Math.random() * 40;
+                this.h = 40 + Math.random() * 80;
+                this.x = canvas.width;
+                this.y = canvas.height * CONFIG.groundY - this.h;
+                this.speed = speed;
+                this.color = Math.random() > 0.5 ? CONFIG.colors.violet : CONFIG.colors.cyan;
+            }
+
+            update() {
+                this.x -= this.speed;
+            }
+
+            draw(ctx) {
+                ctx.save();
+                ctx.shadowBlur = 20;
+                ctx.shadowColor = this.color;
+                ctx.fillStyle = this.color;
+                
+                // Geometric Sci-fi Shape
+                ctx.beginPath();
+                ctx.moveTo(this.x, this.y);
+                ctx.lineTo(this.x + this.w, this.y + 10);
+                ctx.lineTo(this.x + this.w - 10, this.y + this.h);
+                ctx.lineTo(this.x + 10, this.y + this.h);
+                ctx.closePath();
+                ctx.fill();
+
+                // Core Detail
+                ctx.strokeStyle = CONFIG.colors.white;
+                ctx.lineWidth = 2;
+                ctx.stroke();
+                
+                ctx.restore();
+            }
+        }
+
+        // --- APP STATE ---
+        const state = {
+            running: false,
+            score: 0,
+            speed: CONFIG.baseSpeed,
+            obstacles: [],
+            runner: null,
+            canvas: null,
+            ctx: null,
+            shake: 0,
+            handDetected: false,
+            wasHandOpen: false
+        };
+
+        const gCanvas = document.getElementById('game-canvas');
+        const gCtx = gCanvas.getContext('2d');
+        const wCanvas = document.getElementById('webcam-canvas');
+        const wCtx = wCanvas.getContext('2d');
+        const videoElement = document.getElementById('input-video');
+
+        // --- MEDIAPIPE SETUP ---
+        const hands = new Hands({
+            locateFile: (file) => `https://cdn.jsdelivr.net/npm/@mediapipe/hands/${file}`
+        });
+
+        hands.setOptions({
+            maxNumHands: 1,
+            modelComplexity: 1,
+            minDetectionConfidence: 0.7,
+            minTrackingConfidence: 0.7
+        });
+
+        hands.onResults(onResults);
+
+        function onResults(results) {
+            // Draw webcam feed
+            wCtx.save();
+            wCtx.clearRect(0, 0, wCanvas.width, wCanvas.height);
+            wCtx.drawImage(results.image, 0, 0, wCanvas.width, wCanvas.height);
+
+            if (results.multiHandLandmarks && results.multiHandLandmarks.length > 0) {
+                const landmarks = results.multiHandLandmarks[0];
+                
+                // Draw skeleton
+                drawConnectors(wCtx, landmarks, HAND_CONNECTIONS, {color: '#00f5ff', lineWidth: 5});
+                drawLandmarks(wCtx, landmarks, {color: '#8b00ff', lineWidth: 2, radius: 4});
+
+                // Gesture Logic: Open Palm
+                const tips = [4, 8, 12, 16, 20];
+                const mcps = [2, 5, 9, 13, 17];
+                
+                let isOpen = true;
+                for (let i = 0; i < tips.length; i++) {
+                    if (landmarks[tips[i]].y > landmarks[mcps[i]].y) {
+                        isOpen = false;
+                        break;
+                    }
+                }
+
+                if (isOpen && !state.wasHandOpen) {
+                    if (!state.running && document.getElementById('game-over-screen').classList.contains('hidden')) {
+                        startGame();
+                    } else if (state.running) {
+                        state.runner.jump();
+                    }
+                }
+                
+                state.wasHandOpen = isOpen;
+                state.handDetected = true;
+            } else {
+                state.handDetected = false;
+            }
+            wCtx.restore();
+        }
+
+        const camera = new Camera(videoElement, {
+            onFrame: async () => {
+                await hands.send({image: videoElement});
+            },
+            width: 640,
+            height: 480
+        });
+
+        // --- GAME LOOP ---
+
+        function init() {
+            resize();
+            state.runner = new Runner(gCanvas);
+            state.runner.init();
+            
+            camera.start().then(() => {
+                document.getElementById('loading-screen').classList.add('hidden');
+            }).catch(err => {
+                alert("Webcam error: " + err.message);
+            });
+        }
+
+        function resize() {
+            gCanvas.width = gCanvas.offsetWidth;
+            gCanvas.height = gCanvas.offsetHeight;
+            wCanvas.width = 640;
+            wCanvas.height = 480;
+            if (state.runner) state.runner.init();
+        }
+
+        window.addEventListener('resize', resize);
+
+        function startGame() {
+            if (state.running) return;
+            state.running = true;
+            state.score = 0;
+            state.speed = CONFIG.baseSpeed;
+            state.obstacles = [];
+            document.getElementById('start-screen').classList.add('hidden');
+            document.getElementById('game-over-screen').classList.add('hidden');
+            requestAnimationFrame(update);
+        }
+
+        function resetGame() {
+            state.running = false;
+            state.score = 0;
+            state.runner.init();
+            state.obstacles = [];
+            document.getElementById('game-over-screen').classList.add('hidden');
+            document.getElementById('start-screen').classList.remove('hidden');
+        }
+
+        function gameOver() {
+            state.running = false;
+            AudioEngine.playDeath();
+            state.shake = 20;
+            
+            const flash = document.getElementById('death-flash');
+            flash.style.animation = 'none';
+            flash.offsetHeight;
+            flash.style.animation = 'flash 0.5s ease-out forwards';
+
+            document.getElementById('final-score-val').innerText = "FINAL SCORE: " + Math.floor(state.score);
+            document.getElementById('game-over-screen').classList.remove('hidden');
+        }
+
+        function update() {
+            if (!state.running) return;
+
+            gCtx.clearRect(0, 0, gCanvas.width, gCanvas.height);
+
+            if (state.shake > 0) {
+                const dx = (Math.random() - 0.5) * state.shake;
+                const dy = (Math.random() - 0.5) * state.shake;
+                gCtx.translate(dx, dy);
+                state.shake *= 0.9;
+            }
+
+            gCtx.strokeStyle = CONFIG.colors.cyan;
+            gCtx.lineWidth = 4;
+            gCtx.shadowBlur = 10;
+            gCtx.shadowColor = CONFIG.colors.cyan;
+            gCtx.beginPath();
+            gCtx.moveTo(0, gCanvas.height * CONFIG.groundY);
+            gCtx.lineTo(gCanvas.width, gCanvas.height * CONFIG.groundY);
+            gCtx.stroke();
+            gCtx.shadowBlur = 0;
+
+            state.runner.update();
+            state.runner.draw(gCtx);
+
+            if (Math.random() < CONFIG.obstacleSpawnRate) {
+                const last = state.obstacles[state.obstacles.length - 1];
+                if (!last || (gCanvas.width - last.x) > 300) {
+                    state.obstacles.push(new Obstacle(gCanvas, state.speed));
+                }
+            }
+
+            for (let i = state.obstacles.length - 1; i >= 0; i--) {
+                const obs = state.obstacles[i];
+                obs.update();
+                obs.draw(gCtx);
+
+                if (
+                    state.runner.x < obs.x + obs.w &&
+                    state.runner.x + state.runner.w > obs.x &&
+                    state.runner.y < obs.y + obs.h &&
+                    state.runner.y + state.runner.h > obs.y
+                ) {
+                    gameOver();
+                }
+
+                if (obs.x + obs.w < 0) {
+                    state.obstacles.splice(i, 1);
+                }
+            }
+
+            state.score += 0.1;
+            state.speed += CONFIG.speedInc;
+            document.getElementById('score-val').innerText = "SCORE: " + Math.floor(state.score).toString().padStart(4, '0');
+
+            gCtx.setTransform(1, 0, 0, 1, 0, 0);
+            requestAnimationFrame(update);
+        }
+
+        window.addEventListener('keydown', (e) => {
+            if (e.code === 'Space') {
+                if (!state.running && document.getElementById('game-over-screen').classList.contains('hidden')) {
+                    startGame();
+                } else if (state.running) {
+                    state.runner.jump();
+                }
+            }
+        });
+
+        window.onload = init;
+
+    </script>
+</body>
+</html>
